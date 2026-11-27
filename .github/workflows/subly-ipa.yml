@@ -61,7 +61,7 @@ jobs:
           APP="$RUNNER_TEMP/subly-build/Build/Products/Release-iphoneos/Subly.app"
           test -s "$APP/main.jsbundle"
           test -x "$APP/Subly"
-          lipo -verify_arch arm64 "$APP/Subly"
+          lipo "$APP/Subly" -verify_arch arm64
           ditto "$APP" "$RUNNER_TEMP/subly-ipa/Payload/Subly.app"
           cd "$RUNNER_TEMP/subly-ipa"
           zip -qyr Subly.ipa Payload
