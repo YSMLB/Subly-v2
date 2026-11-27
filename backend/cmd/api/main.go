@@ -22,6 +22,10 @@ import (
 
 func main() {
 	cfg := config.LoadConfig()
+	tasksOnly := os.Getenv("SUBLY_TASKS_ONLY") == "1"
+	if tasksOnly && len(cfg.JWTSecret) < 32 {
+		log.Fatal("Для публичного API нужен JWT_SECRET длиной не менее 32 байт")
+	}
 	ctx := context.Background()
 	pool, err := pgxpool.New(ctx, cfg.ConnPgrs)
 	if err != nil {
@@ -89,6 +93,10 @@ func main() {
 		r.Get("/tasks", taskHandler.GetList)
 		r.Patch("/tasks/{id}/status", taskHandler.UpdateStatus)
 		r.Delete("/tasks/{id}", taskHandler.DeleteTask)
+
+		if tasksOnly {
+			return
+		}
 
 		// schedule
 		r.Post("/schedule", scheduleHandler.AddSlot)
