@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "rewrites": [
+    { "source": "/healthz", "destination": "/api/index?__subly_route=/healthz" },
+    { "source": "/tasks", "destination": "/api/index?__subly_route=/tasks" },
+    { "source": "/tasks/:id", "destination": "/api/index?__subly_route=/tasks/:id" },
+    { "source": "/tasks/:id/status", "destination": "/api/index?__subly_route=/tasks/:id/status" },
+    { "source": "/api/auth/:action", "destination": "/api/index?__subly_route=/api/auth/:action" }
+  ]
+}
