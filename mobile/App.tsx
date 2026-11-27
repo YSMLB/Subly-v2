@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { StyleSheet, SafeAreaView, View } from 'react-native';
+import React, { useState, useEffect, useCallback } from 'react';
+import { AppState, StyleSheet, SafeAreaView, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { TabType, NotificationPayload } from './src/types';
 import { LoginScreen } from './src/screens/LoginScreen';
@@ -9,21 +9,39 @@ import { ModerationScreen } from './src/screens/ModerationScreen';
 import { BottomNavBar } from './src/components/BottomNavBar';
 import { NotificationBanner } from './src/components/NotificationBanner';
 import { requestNotificationPermissions, sendPushNotification } from './src/services/notificationService';
-import { getAuthSession, clearAuthSession } from './src/api/client';
+import { getAuthSession, clearAuthSession, syncTasks } from './src/api/client';
+import { loadServer } from './src/api/session';
 
 export default function App() {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [initializing, setInitializing] = useState(true);
   const [currentTab, setCurrentTab] = useState<TabType>('tasks');
   const [bannerNotification, setBannerNotification] = useState<NotificationPayload | null>(null);
+  const dismissNotification = useCallback(() => setBannerNotification(null), []);
 
   useEffect(() => {
     requestNotificationPermissions();
-    getAuthSession().then(({ token }) => {
+    void loadServer().then(getAuthSession).then(({ token }) => {
       if (token) {
         setIsLoggedIn(true);
       }
-    });
+    }).catch(() => undefined).finally(() => setInitializing(false));
   }, []);
+
+  useEffect(() => {
+    if (!isLoggedIn) return;
+    void syncTasks();
+    const appState = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void syncTasks();
+    });
+    const timer = setInterval(() => {
+      if (AppState.currentState === 'active') void syncTasks();
+    }, 15000);
+    return () => {
+      appState.remove();
+      clearInterval(timer);
+    };
+  }, [isLoggedIn]);
 
   const handleLogout = async () => {
     await clearAuthSession();
@@ -52,10 +70,10 @@ export default function App() {
 
       <NotificationBanner
         notification={bannerNotification}
-        onDismiss={() => setBannerNotification(null)}
+        onDismiss={dismissNotification}
       />
 
-      {!isLoggedIn ? (
+      {initializing ? null : !isLoggedIn ? (
         <LoginScreen onLoginSuccess={() => setIsLoggedIn(true)} />
       ) : (
         <View style={styles.mainContainer}>

@@ -1,53 +1,11 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Task, ScheduleSlot, ProposedChange, User, AuthResponse } from '../types';
+import { Platform } from 'react-native';
+import { ScheduleSlot, ProposedChange, AuthResponse } from '../types';
+import { API_BASE_URL, getAuthHeaders, getAuthSession, setAuthSession } from './session';
 
-export const API_BASE_URL = 'http://192.168.1.163:8080';
+export { API_BASE_URL, getAuthSession, clearAuthSession } from './session';
+export { createTask, deleteTask, fetchTasks, subscribeToTasks, syncTasks, updateTaskPin, updateTaskStatus } from './tasks';
 
-const TOKEN_KEY = 'subly_auth_token';
-const USER_KEY = 'subly_auth_user';
-
-let currentToken: string | null = null;
-let currentUser: User | null = null;
-
-export async function setAuthSession(token: string, user: User): Promise<void> {
-  currentToken = token;
-  currentUser = user;
-  await AsyncStorage.setItem(TOKEN_KEY, token);
-  await AsyncStorage.setItem(USER_KEY, JSON.stringify(user));
-}
-
-export async function clearAuthSession(): Promise<void> {
-  currentToken = null;
-  currentUser = null;
-  await AsyncStorage.removeItem(TOKEN_KEY);
-  await AsyncStorage.removeItem(USER_KEY);
-}
-
-export async function getAuthSession(): Promise<{ token: string | null; user: User | null }> {
-  if (!currentToken) {
-    currentToken = await AsyncStorage.getItem(TOKEN_KEY);
-  }
-  if (!currentUser) {
-    const userStr = await AsyncStorage.getItem(USER_KEY);
-    if (userStr) {
-      try {
-        currentUser = JSON.parse(userStr);
-      } catch {}
-    }
-  }
-  return { token: currentToken, user: currentUser };
-}
-
-export async function getAuthHeaders(): Promise<Record<string, string>> {
-  const { token } = await getAuthSession();
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-  };
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
-  return headers;
-}
+const isWeb = Platform.OS === 'web';
 
 export async function sendVerificationCode(email: string): Promise<{ status: string; message: string }> {
   const res = await fetch(`${API_BASE_URL}/api/auth/send-code`, {
@@ -97,119 +55,6 @@ export async function loginUser(email: string, password: string): Promise<AuthRe
   await setAuthSession(data.token, data.user);
   return data;
 }
-
-const todayStr = '2026-11-15';
-
-let tasksCache: Task[] = [
-  {
-    id: 1,
-    user_id: 1,
-    title: 'Learn Go',
-    status: 'pending',
-    is_pinned: true,
-    deadline: '14:00',
-    category: '💻 Код',
-    date: todayStr,
-  },
-  {
-    id: 2,
-    user_id: 1,
-    title: 'Лабораторная по БД №2',
-    status: 'pending',
-    deadline: '18:00',
-    category: '🎓 Колледж',
-    date: todayStr,
-  },
-  {
-    id: 3,
-    user_id: 1,
-    title: 'Подготовить конспект по Архитектуре ЭВМ',
-    status: 'pending',
-    deadline: 'Tomorrow',
-    category: '🎓 Колледж',
-    date: '2026-11-16',
-  },
-  {
-    id: 4,
-    user_id: 1,
-    title: 'Work on my programming project',
-    status: 'completed',
-    deadline: '11:30',
-    category: '💻 Код',
-    date: todayStr,
-    completed_at: todayStr,
-  },
-  {
-    id: 5,
-    user_id: 1,
-    title: 'To do the 2 tasks for LeetCode',
-    status: 'completed',
-    deadline: '12:00',
-    category: '💻 Код',
-    date: todayStr,
-    completed_at: todayStr,
-  },
-  {
-    id: 6,
-    user_id: 1,
-    title: 'Подготовка к коллоквиуму по архитектуре ЭВМ',
-    status: 'completed',
-    deadline: '16:00',
-    category: '🎓 Колледж',
-    date: '2026-11-14',
-    completed_at: '2026-11-14',
-  },
-  {
-    id: 7,
-    user_id: 1,
-    title: 'Купить тетради и канцелярию',
-    status: 'completed',
-    deadline: '18:30',
-    category: '📌 Личное',
-    date: '2026-11-14',
-    completed_at: '2026-11-14',
-  },
-  {
-    id: 8,
-    user_id: 1,
-    title: 'Сдать лабораторную работу по БД №1',
-    status: 'completed',
-    deadline: '13:00',
-    category: '🎓 Колледж',
-    date: '2026-11-13',
-    completed_at: '2026-11-13',
-  },
-  {
-    id: 9,
-    user_id: 1,
-    title: 'Практика по ОС Linux в терминале',
-    status: 'completed',
-    deadline: '15:20',
-    category: '💻 Код',
-    date: '2026-11-13',
-    completed_at: '2026-11-13',
-  },
-  {
-    id: 10,
-    user_id: 1,
-    title: 'Go to college',
-    status: 'completed',
-    deadline: '08:30',
-    category: '🎓 Колледж',
-    date: '2026-11-11',
-    completed_at: '2026-11-11',
-  },
-  {
-    id: 11,
-    user_id: 1,
-    title: 'Read book (Clean Code)',
-    status: 'completed',
-    deadline: '21:00',
-    category: '📌 Личное',
-    date: '2026-11-11',
-    completed_at: '2026-11-11',
-  },
-];
 
 const fullWeekSchedule: Record<number, ScheduleSlot[]> = {
   1: [
@@ -423,153 +268,80 @@ const initialMockChanges: ProposedChange[] = [
   },
 ];
 
-export async function fetchTasks(userId: number = 1): Promise<Task[]> {
+export async function fetchSchedule(dayOfWeek: number = 3, date = new Date()): Promise<ScheduleSlot[]> {
+  const fallback = isWeb ? [] : fullWeekSchedule[dayOfWeek] || [];
+  const thursday = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  thursday.setUTCDate(thursday.getUTCDate() + 4 - (thursday.getUTCDay() || 7));
+  const yearStart = Date.UTC(thursday.getUTCFullYear(), 0, 1);
+  const week = Math.ceil(((thursday.getTime() - yearStart) / 86400000 + 1) / 7);
+  const parity = week % 2 === 0 ? 'even' : 'odd';
   try {
+    const { user } = await getAuthSession();
     const headers = await getAuthHeaders();
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 2000);
-    const response = await fetch(`${API_BASE_URL}/tasks?user_id=${userId}`, {
+    const response = await fetch(`${API_BASE_URL}/schedule/today?day_of_week=${dayOfWeek || 7}&user_id=${user?.id ?? 1}&parity=${parity}`, {
       headers,
       signal: controller.signal,
     });
     clearTimeout(timeout);
     if (!response.ok) throw new Error('API error');
     const data = await response.json();
-    if (Array.isArray(data) && data.length > 0) {
-      tasksCache = data;
-    }
+    return Array.isArray(data) && data.length > 0 ? data
+      .filter((slot) => !slot.isCancelled)
+      .map((slot, index) => ({
+        id: slot.id,
+        day_of_week: slot.dayOfWeek,
+        order_num: index + 1,
+        subject: slot.subject,
+        teacher: slot.teacher,
+        room: slot.room,
+        start_time: slot.startTime,
+        end_time: slot.endTime,
+      })) : fallback;
   } catch {
-    // Offline / fallback cache
-  }
-  return [...tasksCache];
-}
-
-export async function updateTaskStatus(taskId: number, status: 'pending' | 'completed'): Promise<void> {
-  const currentToday = new Date().toISOString().split('T')[0];
-  tasksCache = tasksCache.map((t) =>
-    t.id === taskId
-      ? {
-          ...t,
-          status,
-          completed_at: status === 'completed' ? currentToday : undefined,
-        }
-      : t
-  );
-
-  try {
-    const headers = await getAuthHeaders();
-    await fetch(`${API_BASE_URL}/tasks/${taskId}/status`, {
-      method: 'PATCH',
-      headers,
-      body: JSON.stringify({ status }),
-    });
-  } catch (e) {
-    console.log('Status update offline fallback');
+    return fallback;
   }
 }
 
-export interface CreateTaskOptions {
-  deadline?: string;
-  category?: string;
-  is_pinned?: boolean;
-  date?: string;
-}
-
-export async function createTask(
-  userId: number,
-  title: string,
-  options?: CreateTaskOptions
-): Promise<Task> {
-  const currentToday = new Date().toISOString().split('T')[0];
-  const newTask: Task = {
-    id: Date.now(),
-    user_id: userId,
-    title,
-    status: 'pending',
-    deadline: options?.deadline || 'Today',
-    category: options?.category,
-    is_pinned: options?.is_pinned || false,
-    date: options?.date || currentToday,
-  };
-
-  tasksCache = [newTask, ...tasksCache];
-
+export async function fetchPendingChanges(userId?: number): Promise<ProposedChange[]> {
+  const fallback = isWeb ? [] : initialMockChanges;
   try {
-    const headers = await getAuthHeaders();
-    await fetch(`${API_BASE_URL}/tasks`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        user_id: userId,
-        title,
-        status: 'pending',
-      }),
-    });
-  } catch (e) {
-    console.log('Create task offline fallback');
-  }
-
-  return newTask;
-}
-
-export async function deleteTask(taskId: number): Promise<void> {
-  tasksCache = tasksCache.filter((t) => t.id !== taskId);
-  try {
-    const headers = await getAuthHeaders();
-    await fetch(`${API_BASE_URL}/tasks/${taskId}`, {
-      method: 'DELETE',
-      headers,
-    });
-  } catch (e) {
-    console.log('Delete task offline fallback');
-  }
-}
-
-export async function fetchSchedule(dayOfWeek: number = 3): Promise<ScheduleSlot[]> {
-  try {
+    const { user } = await getAuthSession();
     const headers = await getAuthHeaders();
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 2000);
-    const response = await fetch(`${API_BASE_URL}/schedule/today?day_of_week=${dayOfWeek}`, {
+    const response = await fetch(`${API_BASE_URL}/changes/pending?user_id=${userId ?? user?.id ?? 1}`, {
       headers,
       signal: controller.signal,
     });
     clearTimeout(timeout);
     if (!response.ok) throw new Error('API error');
     const data = await response.json();
-    return Array.isArray(data) && data.length > 0 ? data : fullWeekSchedule[dayOfWeek] || [];
+    return Array.isArray(data) && data.length > 0 ? data.map((change) => ({
+      id: change.id,
+      user_id: change.userID,
+      group_name: user?.group_name ?? '',
+      raw_text: change.rawText,
+      proposed_action: change.changeAction,
+      status: change.changeStatus,
+      created_at: change.createdAdd,
+    })) : fallback;
   } catch {
-    return fullWeekSchedule[dayOfWeek] || [];
-  }
-}
-
-export async function fetchPendingChanges(userId: number = 1): Promise<ProposedChange[]> {
-  try {
-    const headers = await getAuthHeaders();
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 2000);
-    const response = await fetch(`${API_BASE_URL}/changes/pending?user_id=${userId}`, {
-      headers,
-      signal: controller.signal,
-    });
-    clearTimeout(timeout);
-    if (!response.ok) throw new Error('API error');
-    const data = await response.json();
-    return Array.isArray(data) && data.length > 0 ? data : initialMockChanges;
-  } catch {
-    return initialMockChanges;
+    return fallback;
   }
 }
 
 export async function reviewChange(id: number, status: 'approved' | 'rejected'): Promise<void> {
   try {
+    const { user } = await getAuthSession();
     const headers = await getAuthHeaders();
     await fetch(`${API_BASE_URL}/changes/${id}/status`, {
       method: 'PATCH',
       headers,
-      body: JSON.stringify({ status, reviewed_by: 1 }),
+      body: JSON.stringify({ pending: status, userID: user?.id ?? 1 }),
     });
-  } catch (e) {
+  } catch {
     console.log('Review offline fallback');
   }
 }

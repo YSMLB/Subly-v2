@@ -1,0 +1,3 @@
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS client_id UUID;
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS details JSONB NOT NULL DEFAULT '{}';
+CREATE UNIQUE INDEX IF NOT EXISTS i_tasks_client_id ON tasks(user_id, client_id);

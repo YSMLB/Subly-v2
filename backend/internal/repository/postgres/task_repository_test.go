@@ -45,7 +45,7 @@ func TestTaskRepository_CreateTask(t *testing.T){
 		UpdatedAt: time.Now(),
 	}
 
-	err := repo.CreateTask(testTask)
+	err := repo.CreateTask(&testTask)
 	if err != nil{
 		t.Fatalf("CreateTask завершился с ошибкой: %v", err)
 	}
@@ -82,7 +82,7 @@ func TestTaskRepository_GetTaskID(t *testing.T){
 		UpdatedAt: time.Now(),
 	}
 
-	err := repo.CreateTask(testTask)
+	err := repo.CreateTask(&testTask)
 	if err != nil{
 		t.Fatalf("CreateTask завершился с ошибкой: %v", err)
 	}
@@ -133,12 +133,12 @@ func TestTaskRepository_GetList(t *testing.T){
 		UpdatedAt: time.Now(),
 	}
 
-	err := repo.CreateTask(testTask)
+	err := repo.CreateTask(&testTask)
 	if err != nil{
 		t.Fatalf("CreateTask завершился с ошибкой: %v", err)
 	}
 
-	err = repo.CreateTask(testTask2)
+	err = repo.CreateTask(&testTask2)
 	if err != nil{
 		t.Fatalf("CreateTask завершился с ошибкой: %v", err)
 	}
@@ -195,12 +195,12 @@ func TestTaskRepository_UpdateTask(t *testing.T){
 		UpdatedAt: time.Now(),
 	}
 
-	err := repo.CreateTask(testTask)
+	err := repo.CreateTask(&testTask)
 	if err != nil{
 		t.Fatalf("CreateTask1 вернул ошибку: %v", err)
 	}
 
-	err = repo.CreateTask(testTask2)
+	err = repo.CreateTask(&testTask2)
 	if err != nil{
 		t.Fatalf("CreateTask2 вернул ошибку: %v", err)
 	}
@@ -242,12 +242,12 @@ func TestTaskRepository_DeleteTask(t *testing.T){
 		UpdatedAt: time.Now(),
 	}
 
-	err := repo.CreateTask(testTask1)
+	err := repo.CreateTask(&testTask1)
 	if err != nil{
 		t.Fatalf("CreateTask1 вернул ошибку: %v", err)
 	}
 
-	err = repo.CreateTask(testTask2)
+	err = repo.CreateTask(&testTask2)
 	if err != nil{
 		t.Fatalf("CreateTask2 верунл ошибку: %v", err)
 	}

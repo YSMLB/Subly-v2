@@ -1,0 +1,2 @@
+DROP INDEX IF EXISTS i_tasks_client_id;
+ALTER TABLE tasks DROP COLUMN IF EXISTS details, DROP COLUMN IF EXISTS client_id;

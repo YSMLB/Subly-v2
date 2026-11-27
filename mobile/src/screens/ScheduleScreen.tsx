@@ -8,43 +8,42 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { ScheduleSlot, Task } from '../types';
-import { fetchSchedule, fetchTasks, updateTaskStatus } from '../api/client';
+import { fetchSchedule, subscribeToTasks, updateTaskStatus } from '../api/client';
 
 export const ScheduleScreen: React.FC = () => {
-  const todayDayNum = 15; // 15 Nov 2026
+  const today = new Date();
+  const year = today.getFullYear();
+  const month = today.getMonth();
+  const todayDayNum = today.getDate();
   const [selectedDayNum, setSelectedDayNum] = useState<number>(todayDayNum);
   const [activeSegment, setActiveSegment] = useState<'tasks' | 'schedule'>('tasks');
   const [tasks, setTasks] = useState<Task[]>([]);
   const [schedule, setSchedule] = useState<ScheduleSlot[]>([]);
 
-  // Дни ноября 2026: 1 ноября 2026 - Воскресенье (0)
-  // Всего 30 дней в ноябре
-  const daysInMonth = 30;
-  const monthName = 'Ноябрь 2026';
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const monthName = today.toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' });
   const weekDays = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
 
-  useEffect(() => {
-    loadData();
-  }, [selectedDayNum]);
+  useEffect(() => subscribeToTasks(setTasks), []);
 
-  // Вычисление дня недели для выбранного числа ноября 2026 (1 нояб = Вс = 0)
+  useEffect(() => {
+    const date = new Date(year, month, selectedDayNum);
+    let active = true;
+    void fetchSchedule(date.getDay(), date).then((scheduleList) => {
+      if (active) {
+        setSchedule(scheduleList);
+      }
+    });
+    return () => { active = false; };
+  }, [year, month, selectedDayNum]);
+
   const getDayOfWeek = (dayNum: number): number => {
-    return (dayNum - 1) % 7; // 0 - Вс, 1 - Пн ... 6 - Сб
+    return new Date(year, month, dayNum).getDay();
   };
 
   const getFormattedDate = (dayNum: number): string => {
     const dayStr = dayNum < 10 ? `0${dayNum}` : `${dayNum}`;
-    return `2026-11-${dayStr}`;
-  };
-
-  const loadData = async () => {
-    const dayOfWeek = getDayOfWeek(selectedDayNum);
-    const [taskList, scheduleList] = await Promise.all([
-      fetchTasks(),
-      fetchSchedule(dayOfWeek),
-    ]);
-    setTasks(taskList);
-    setSchedule(scheduleList);
+    return `${year}-${String(month + 1).padStart(2, '0')}-${dayStr}`;
   };
 
   const toggleTask = (task: Task) => {
@@ -52,7 +51,9 @@ export const ScheduleScreen: React.FC = () => {
     setTasks((prev) =>
       prev.map((t) => (t.id === task.id ? { ...t, status: newStatus } : t))
     );
-    updateTaskStatus(task.id, newStatus);
+    void updateTaskStatus(task, newStatus).catch(() => {
+      setTasks((prev) => prev.map((item) => item.id === task.id ? task : item));
+    });
   };
 
   const selectedDateStr = getFormattedDate(selectedDayNum);

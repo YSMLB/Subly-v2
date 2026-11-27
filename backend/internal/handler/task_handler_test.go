@@ -13,7 +13,7 @@ import (
 
 type MockTaskRepo1 struct{}
 
-func (m *MockTaskRepo1) CreateTask(domain.Task) error{
+func (m *MockTaskRepo1) CreateTask(*domain.Task) error{
 	return nil
 }
 

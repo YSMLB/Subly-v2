@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   StyleSheet,
   View,
@@ -17,7 +17,8 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { Task, ScheduleSlot, User } from '../types';
-import { fetchTasks, updateTaskStatus, createTask, deleteTask, fetchSchedule, getAuthSession } from '../api/client';
+import { subscribeToTasks, updateTaskStatus, updateTaskPin, createTask, deleteTask, fetchSchedule, getAuthSession } from '../api/client';
+import { localDate } from '../api/tasks';
 import { sendPushNotification } from '../services/notificationService';
 
 interface TasksScreenProps {
@@ -38,6 +39,8 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
   onLogout,
 }) => {
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [pendingSync, setPendingSync] = useState(0);
+  const [saving, setSaving] = useState(false);
   const [todaySchedule, setTodaySchedule] = useState<ScheduleSlot[]>([]);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -45,7 +48,7 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
   const [isBurgerMenuOpen, setIsBurgerMenuOpen] = useState(false);
 
   // Анимация бокового меню слева
-  const slideAnim = useRef(new Animated.Value(-DRAWER_WIDTH)).current;
+  const [slideAnim] = useState(() => new Animated.Value(-DRAWER_WIDTH));
 
   const openDrawer = () => {
     setIsBurgerMenuOpen(true);
@@ -76,45 +79,45 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
   const [isNewPinned, setIsNewPinned] = useState(false);
 
   useEffect(() => {
-    loadData();
-  }, []);
-
-  const loadData = async () => {
-    const [{ user }, taskList, scheduleList] = await Promise.all([
+    let active = true;
+    const unsubscribe = subscribeToTasks((items, pending) => {
+      setTasks((previous) => [...previous.filter((item) => item.is_auto_college), ...items]);
+      setPendingSync(pending);
+    });
+    void Promise.all([
       getAuthSession(),
-      fetchTasks(),
       fetchSchedule(new Date().getDay() || 1),
-    ]);
+    ]).then(([{ user }, scheduleList]) => {
+      if (!active) return;
 
-    if (user) {
-      setCurrentUser(user);
-    }
+      if (user) setCurrentUser(user);
 
-    setTodaySchedule(scheduleList);
+      setTodaySchedule(scheduleList);
 
-    // Автоматическая задача на учебный день (Пн - Сб)
-    const currentDay = new Date().getDay(); // 0 - Вс, 1 - Пн ... 6 - Сб
-    const isSchoolDay = currentDay >= 1 && currentDay <= 6;
-    const hasReplacement = scheduleList.some((s) => s.is_replacement);
+      const currentDay = new Date().getDay();
+      const isSchoolDay = currentDay >= 1 && currentDay <= 6;
+      const hasReplacement = scheduleList.some((s) => s.is_replacement);
 
-    let combinedTasks = [...taskList];
+      if (isSchoolDay) {
+        const collegeTask: Task = {
+          id: 999999,
+          user_id: user?.id ?? 1,
+          title: '🎓 Пары в колледже (Расписание на сегодня)',
+          status: 'pending',
+          is_pinned: true,
+          is_auto_college: true,
+          category: '🎓 Колледж',
+          deadline: hasReplacement ? '⚡ Есть замена' : 'Расписание',
+        };
+        setTasks((items) => [collegeTask, ...items]);
+      }
 
-    if (isSchoolDay && !combinedTasks.some((t) => t.is_auto_college)) {
-      const collegeTask: Task = {
-        id: 999999,
-        user_id: 1,
-        title: '🎓 Пары в колледже (Расписание на сегодня)',
-        status: 'pending',
-        is_pinned: true,
-        is_auto_college: true,
-        category: '🎓 Колледж',
-        deadline: hasReplacement ? '⚡ Есть замена' : 'Расписание',
-      };
-      combinedTasks = [collegeTask, ...combinedTasks];
-    }
-
-    setTasks(combinedTasks);
-  };
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
 
   const toggleTask = (task: Task) => {
     const newStatus = task.status === 'completed' ? 'pending' : 'completed';
@@ -122,45 +125,68 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
       prev.map((t) => (t.id === task.id ? { ...t, status: newStatus } : t))
     );
     if (!task.is_auto_college) {
-      updateTaskStatus(task.id, newStatus);
+      void updateTaskStatus(task, newStatus).catch(() => {
+        setTasks((prev) => prev.map((item) => item.id === task.id ? task : item));
+        if (Platform.OS === 'web') window.alert('Не удалось изменить статус задачи.');
+        else Alert.alert('Не удалось сохранить статус задачи.');
+      });
     }
   };
 
   const togglePin = (task: Task) => {
+    if (!task.is_auto_college) {
+      void updateTaskPin(task, !task.is_pinned).catch(() => {
+        if (Platform.OS === 'web') window.alert('Не удалось сохранить закрепление.');
+        else Alert.alert('Не удалось сохранить закрепление.');
+      });
+      return;
+    }
     setTasks((prev) =>
       prev.map((t) => (t.id === task.id ? { ...t, is_pinned: !t.is_pinned } : t))
     );
   };
 
   const handleDeleteTask = (task: Task) => {
+    const remove = async () => {
+      try {
+        if (!task.is_auto_college) await deleteTask(task);
+        setTasks((prev) => prev.filter((item) => item.id !== task.id));
+      } catch {
+        if (Platform.OS === 'web') window.alert('Не удалось удалить задачу.');
+        else Alert.alert('Не удалось удалить задачу.');
+      }
+    };
+    if (Platform.OS === 'web') {
+      if (window.confirm(`Удалить задачу «${task.title}»?`)) void remove();
+      return;
+    }
     Alert.alert('Удалить задачу?', `«${task.title}»`, [
       { text: 'Отмена', style: 'cancel' },
       {
         text: 'Удалить',
         style: 'destructive',
-        onPress: async () => {
-          setTasks((prev) => prev.filter((t) => t.id !== task.id));
-          if (!task.is_auto_college) {
-            await deleteTask(task.id);
-          }
-        },
+        onPress: remove,
       },
     ]);
   };
 
   const handleCreateTask = async () => {
-    if (!newTitle.trim()) return;
+    if (!newTitle.trim() || saving) return;
+    setSaving(true);
 
     const timeLabel = customTime.trim() || selectedTime || 'Today';
 
-    const created = await createTask(1, newTitle.trim(), {
+    const created = await createTask(newTitle.trim(), {
       deadline: timeLabel,
       category: selectedCategory,
       is_pinned: isNewPinned,
-      date: new Date().toISOString().split('T')[0],
-    });
-
-    setTasks((prev) => [created, ...prev]);
+      date: localDate(),
+    }).catch(() => {
+      if (Platform.OS === 'web') window.alert('Не удалось создать задачу.');
+      else Alert.alert('Не удалось сохранить задачу.');
+      return null;
+    }).finally(() => setSaving(false));
+    if (!created) return;
 
     // Сброс формы
     setNewTitle('');
@@ -319,6 +345,9 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
 
             <View style={styles.headerTitleBox}>
               <Text style={styles.headerCategory}>Subly / Задачи</Text>
+              {pendingSync > 0 && (
+                <Text style={styles.headerCategory}>На телефоне · ждут синхронизации: {pendingSync}</Text>
+              )}
               <Text style={styles.headerTitle}>Today</Text>
             </View>
           </View>
@@ -615,6 +644,7 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
               <TouchableOpacity
                 style={styles.modalSubmit}
                 onPress={handleCreateTask}
+                disabled={saving}
               >
                 <Text style={styles.modalSubmitText}>Добавить</Text>
               </TouchableOpacity>

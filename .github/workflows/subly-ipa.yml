@@ -1,0 +1,65 @@
+name: Subly iPhone IPA
+
+on:
+  push:
+    branches: [subly/ios]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: subly-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    runs-on: macos-26
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      CI: '1'
+      EXPO_PUBLIC_API_BASE_URL: ${{ vars.SUBLY_API_URL || 'http://192.168.1.163:8782' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - name: Install and check
+        run: |
+          npm ci --legacy-peer-deps --no-audit --no-fund
+          npm run lint
+          npx --no-install tsc --noEmit
+      - name: Generate iOS project
+        run: |
+          npx --no-install expo prebuild --platform ios --no-install
+          pod install --project-directory=ios
+      - name: Build unsigned device app
+        run: |
+          set -o pipefail
+          xcodebuild +            -workspace ios/Subly.xcworkspace +            -scheme Subly +            -configuration Release +            -destination 'generic/platform=iOS' +            -derivedDataPath "$RUNNER_TEMP/subly-build" +            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO +            build > "$RUNNER_TEMP/xcode.log" 2>&1 || {
+              grep -n 'error:' "$RUNNER_TEMP/xcode.log" | tail -50 || true
+              tail -100 "$RUNNER_TEMP/xcode.log"
+              exit 1
+            }
+      - name: Package IPA
+        run: |
+          mkdir -p "$RUNNER_TEMP/subly-ipa/Payload"
+          APP="$RUNNER_TEMP/subly-build/Build/Products/Release-iphoneos/Subly.app"
+          test -s "$APP/main.jsbundle"
+          test -x "$APP/Subly"
+          lipo -verify_arch arm64 "$APP/Subly"
+          ditto "$APP" "$RUNNER_TEMP/subly-ipa/Payload/Subly.app"
+          cd "$RUNNER_TEMP/subly-ipa"
+          zip -qyr Subly.ipa Payload
+          unzip -tq Subly.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Subly-iPhone
+          path: ${{ runner.temp }}/subly-ipa/Subly.ipa
+          if-no-files-found: error
+          retention-days: 30

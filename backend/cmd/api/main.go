@@ -4,7 +4,10 @@ import (
 	"context"
 	"log"
 	"net/http"
+	"os"
+	"strings"
 
+	"subly-v2/db"
 	"subly-v2/internal/config"
 	"subly-v2/internal/handler"
 	"subly-v2/internal/pkg/mailer"
@@ -30,6 +33,11 @@ func main() {
 		log.Fatalf("БД недоступна: %v", err)
 	}
 	log.Println("Успешное подключение к PostgreSQL!")
+	if os.Getenv("SUBLY_MIGRATE") == "1" {
+		if err := db.Migrate(ctx, pool); err != nil {
+			log.Fatalf("Ошибка миграции БД: %v", err)
+		}
+	}
 
 	taskRepo := postgres.NewTaskRepository(pool)
 	scheduleRepo := postgres.NewScheduleRepository(pool)
@@ -96,6 +104,23 @@ func main() {
 		r.Post("/changes/import-text", changeHandler.ImportReplacements)
 	})
 
-	log.Println("Subly-v2 сервер запущен на порту :8080...")
-	http.ListenAndServe(cfg.HTTP, router)
+	if webDir := os.Getenv("SUBLY_WEB_DIR"); webDir != "" {
+		files := http.FileServer(http.Dir(webDir))
+		router.Get("/*", func(w http.ResponseWriter, r *http.Request) {
+			for _, prefix := range []string{"/api", "/tasks", "/schedule", "/changes"} {
+				if r.URL.Path == prefix || strings.HasPrefix(r.URL.Path, prefix+"/") {
+					http.NotFound(w, r)
+					return
+				}
+			}
+			files.ServeHTTP(w, r)
+		})
+	}
+
+	addr := cfg.HTTP
+	if !strings.Contains(addr, ":") {
+		addr = ":" + addr
+	}
+	log.Printf("Subly слушает %s", addr)
+	log.Fatal(http.ListenAndServe(addr, router))
 }

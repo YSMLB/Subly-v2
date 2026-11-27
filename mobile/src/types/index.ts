@@ -1,6 +1,7 @@
 export interface Task {
   id: number;
   user_id: number;
+  client_id?: string;
   title: string;
   description?: string;
   status: 'pending' | 'in_progress' | 'completed';

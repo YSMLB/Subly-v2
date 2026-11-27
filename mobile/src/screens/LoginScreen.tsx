@@ -16,9 +16,18 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { sendVerificationCode, registerUser, loginUser } from '../api/client';
+import { API_BASE_URL, setServer } from '../api/session';
 
 interface LoginScreenProps {
   onLoginSuccess: () => void;
+}
+
+function showMessage(title: string, message: string) {
+  if (Platform.OS === 'web') {
+    window.alert(message);
+  } else {
+    Alert.alert(title, message);
+  }
 }
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
@@ -30,6 +39,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
   const [login, setLogin] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [editingServer, setEditingServer] = useState(false);
+  const [server, setServerInput] = useState(API_BASE_URL);
 
   // Поля регистрации
   const [regName, setRegName] = useState('');
@@ -44,7 +55,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
 
   const handleSignIn = async () => {
     if (!login.trim() || !password.trim()) {
-      Alert.alert('Ошибка', 'Введите email и пароль.');
+      showMessage('Ошибка', 'Введите email и пароль.');
       return;
     }
     Keyboard.dismiss();
@@ -57,7 +68,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
       onLoginSuccess();
     } catch (err: any) {
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      Alert.alert('Ошибка входа', err.message || 'Не удалось войти');
+      showMessage('Ошибка входа', err.message || 'Не удалось войти');
     } finally {
       setLoading(false);
     }
@@ -65,15 +76,15 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
 
   const handleSendCode = async () => {
     if (!regEmail.trim()) {
-      Alert.alert('Ошибка', 'Введите email для отправки кода подтверждения.');
+      showMessage('Ошибка', 'Введите email для отправки кода подтверждения.');
       return;
     }
     if (!regName.trim()) {
-      Alert.alert('Ошибка', 'Введите имя или логин.');
+      showMessage('Ошибка', 'Введите имя или логин.');
       return;
     }
     if (!regPassword.trim() || regPassword.length < 6) {
-      Alert.alert('Ошибка', 'Пароль должен быть не менее 6 символов.');
+      showMessage('Ошибка', 'Пароль должен быть не менее 6 символов.');
       return;
     }
 
@@ -85,14 +96,13 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
       await sendVerificationCode(regEmail.trim());
       setRegisterStep('code');
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert(
+      showMessage(
         'Код отправлен!',
-        `6-значный код подтверждения отправлен на ${regEmail.trim()}.\nПроверьте вашу почту.`,
-        [{ text: 'Ввести код' }]
+        `6-значный код подтверждения отправлен на ${regEmail.trim()}.\nПроверьте вашу почту.`
       );
     } catch (err: any) {
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      Alert.alert('Ошибка', err.message || 'Не удалось отправить код');
+      showMessage('Ошибка', err.message || 'Не удалось отправить код');
     } finally {
       setLoading(false);
     }
@@ -100,7 +110,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
 
   const handleVerifyAndRegister = async () => {
     if (!verifyCode.trim()) {
-      Alert.alert('Ошибка', 'Введите 6-значный код из письма.');
+      showMessage('Ошибка', 'Введите 6-значный код из письма.');
       return;
     }
 
@@ -116,6 +126,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
         password: regPassword,
       });
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      if (Platform.OS === 'web') {
+        onLoginSuccess();
+        return;
+      }
       Alert.alert('Успешно', 'Аккаунт успешно создан! Добро пожаловать в Subly.', [
         {
           text: 'Войти в приложение',
@@ -124,7 +138,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
       ]);
     } catch (err: any) {
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      Alert.alert('Ошибка регистрации', err.message || 'Неверный код или ошибка сервера');
+      showMessage('Ошибка регистрации', err.message || 'Неверный код или ошибка сервера');
     } finally {
       setLoading(false);
     }
@@ -148,7 +162,34 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
           </Text>
         </View>
 
-        {mode === 'login' ? (
+        {editingServer ? (
+          <View style={styles.card}>
+            <View style={styles.inputContainer}>
+              <TextInput
+                style={styles.input}
+                accessibilityLabel="Адрес сервера"
+                placeholder="https://subly.example.com"
+                placeholderTextColor="#717A8C"
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="url"
+                value={server}
+                onChangeText={setServerInput}
+              />
+            </View>
+            <View style={styles.footer}>
+              <TouchableOpacity onPress={() => setEditingServer(false)}>
+                <Text style={styles.footerLink}>Отмена</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => {
+                void setServer(server).then(() => setEditingServer(false)).catch(() =>
+                  showMessage('Адрес сервера', 'Укажи HTTPS-адрес или локальный IP с портом.'));
+              }}>
+                <Text style={[styles.footerLink, styles.footerHighlight]}>Сохранить адрес</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        ) : mode === 'login' ? (
           /* =================== ФОРМА ВХОДА =================== */
           <View style={styles.card}>
             <View style={styles.inputContainer}>
@@ -342,6 +383,16 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
                 </Text>
               </TouchableOpacity>
             </View>
+          </View>
+        )}
+        {Platform.OS !== 'web' && !editingServer && (
+          <View style={styles.footerCenter}>
+            <TouchableOpacity onPress={() => {
+              setServerInput(API_BASE_URL);
+              setEditingServer(true);
+            }}>
+              <Text style={styles.footerLink}>Адрес сервера</Text>
+            </TouchableOpacity>
           </View>
         )}
       </KeyboardAvoidingView>

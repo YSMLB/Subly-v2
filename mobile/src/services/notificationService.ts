@@ -1,6 +1,6 @@
 import * as Notifications from 'expo-notifications';
 import * as Haptics from 'expo-haptics';
-import { Platform } from 'react-native';
+import { Task } from '../types';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -22,7 +22,7 @@ export async function requestNotificationPermissions(): Promise<boolean> {
       finalStatus = status;
     }
     return finalStatus === 'granted';
-  } catch (e) {
+  } catch {
     return false;
   }
 }
@@ -43,7 +43,22 @@ export async function sendPushNotification(
       },
       trigger: null,
     });
-  } catch (e) {
+  } catch {
     console.log('Notification trigger fallback');
   }
+}
+
+export async function setTaskReminder(identifier: string, task?: Task): Promise<void> {
+  await Notifications.cancelScheduledNotificationAsync(identifier);
+  if (!task?.date || !task.deadline || task.status === 'completed') return;
+  if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(task.deadline)) return;
+  const deadline = new Date(`${task.date}T${task.deadline}:00`);
+  if (!Number.isFinite(deadline.getTime()) || deadline.getTime() <= Date.now()) return;
+  if (!(await requestNotificationPermissions())) return;
+
+  await Notifications.scheduleNotificationAsync({
+    identifier,
+    content: { title: 'Subly', body: task.title, sound: true },
+    trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: deadline },
+  });
 }

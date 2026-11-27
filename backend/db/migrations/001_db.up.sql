@@ -1,4 +1,4 @@
-CREATE TABLE tasks (
+CREATE TABLE IF NOT EXISTS tasks (
     id SERIAL PRIMARY KEY,
     user_id INTEGER NOT NULL,
     title VARCHAR(255) NOT NULL,
@@ -12,9 +12,9 @@ CREATE TABLE tasks (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX i_tasks_user_id ON tasks(user_id);
+CREATE INDEX IF NOT EXISTS i_tasks_user_id ON tasks(user_id);
 
-CREATE TABLE schedule_slots(
+CREATE TABLE IF NOT EXISTS schedule_slots(
     id SERIAL PRIMARY KEY,
     user_id INTEGER NOT NULL,
     subject TEXT NOT NULL,
@@ -30,9 +30,9 @@ CREATE TABLE schedule_slots(
     CHECK(parity IN('even', 'odd', 'both')),
     is_cancelled BOOLEAN NOT NULL DEFAULT FALSE
 );
-CREATE INDEX i_schedule_user_day ON schedule_slots(user_id, day_of_week);
+CREATE INDEX IF NOT EXISTS i_schedule_user_day ON schedule_slots(user_id, day_of_week);
 
-CREATE TABLE proposed_changes(
+CREATE TABLE IF NOT EXISTS proposed_changes(
     id SERIAL PRIMARY KEY,
     user_id INTEGER NOT NULL,
     slot_id INTEGER REFERENCES schedule_slots(id) ON DELETE CASCADE,
@@ -46,10 +46,10 @@ CREATE TABLE proposed_changes(
     new_room TEXT,
     created_add TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-CREATE INDEX i_change_user_day ON proposed_changes(user_id, status);
+CREATE INDEX IF NOT EXISTS i_change_user_day ON proposed_changes(user_id, status);
 
 
-CREATE TABLE verification_codes (
+CREATE TABLE IF NOT EXISTS verification_codes (
     id SERIAL PRIMARY KEY,
     email VARCHAR(255) NOT NULL,
     code VARCHAR(6) NOT NULL,
@@ -58,7 +58,7 @@ CREATE TABLE verification_codes (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
-CREATE INDEX idx_verification_email ON verification_codes(email);
+CREATE INDEX IF NOT EXISTS idx_verification_email ON verification_codes(email);
 
 CREATE TABLE IF NOT EXISTS users (
     id SERIAL PRIMARY KEY,

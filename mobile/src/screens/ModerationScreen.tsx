@@ -21,12 +21,8 @@ interface ModerationScreenProps {
 
 export const ModerationScreen: React.FC<ModerationScreenProps> = ({ onTriggerNotification }) => {
   const [changes, setChanges] = useState<ProposedChange[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-
-  useEffect(() => {
-    loadChanges(false);
-  }, []);
 
   const loadChanges = async (showFeedback: boolean = false) => {
     setLoading(true);
@@ -51,6 +47,17 @@ export const ModerationScreen: React.FC<ModerationScreenProps> = ({ onTriggerNot
       setRefreshing(false);
     }
   };
+
+  useEffect(() => {
+    let active = true;
+    void fetchPendingChanges().then((data) => {
+      if (active) {
+        setChanges(data);
+        setLoading(false);
+      }
+    });
+    return () => { active = false; };
+  }, []);
 
   const handlePullRefresh = () => {
     setRefreshing(true);

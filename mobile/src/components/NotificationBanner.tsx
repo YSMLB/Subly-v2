@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View, Text, TouchableOpacity, Animated } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { NotificationPayload } from '../types';
@@ -14,7 +14,15 @@ export const NotificationBanner: React.FC<NotificationBannerProps> = ({
   onDismiss,
   onPress,
 }) => {
-  const translateY = useRef(new Animated.Value(-120)).current;
+  const [translateY] = useState(() => new Animated.Value(-120));
+
+  const handleDismiss = useCallback(() => {
+    Animated.timing(translateY, {
+      toValue: -120,
+      duration: 250,
+      useNativeDriver: true,
+    }).start(() => onDismiss());
+  }, [translateY, onDismiss]);
 
   useEffect(() => {
     if (notification) {
@@ -30,15 +38,7 @@ export const NotificationBanner: React.FC<NotificationBannerProps> = ({
 
       return () => clearTimeout(timer);
     }
-  }, [notification]);
-
-  const handleDismiss = () => {
-    Animated.timing(translateY, {
-      toValue: -120,
-      duration: 250,
-      useNativeDriver: true,
-    }).start(() => onDismiss());
-  };
+  }, [notification, handleDismiss, translateY]);
 
   if (!notification) return null;
 

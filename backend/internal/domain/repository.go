@@ -3,7 +3,7 @@ package domain
 
 
 type TaskRepository interface {
-	CreateTask(Task) error
+	CreateTask(*Task) error
 	GetTaskID(id int) (*Task, error)
 	GetList(userID int) ([]Task, error)
 	UpdateTask(task *Task) error
