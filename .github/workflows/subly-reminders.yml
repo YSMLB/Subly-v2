@@ -1,0 +1,24 @@
+name: Subly web reminders
+
+on:
+  schedule:
+    - cron: '3-53/10 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: subly-reminders
+
+jobs:
+  dispatch:
+    if: ${{ vars.SUBLY_REMINDER_URL != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      SUBLY_URL: ${{ vars.SUBLY_REMINDER_URL }}
+      SUBLY_TOKEN: ${{ secrets.SUBLY_REMINDER_TOKEN }}
+    steps:
+      - name: Dispatch due reminders
+        run: |
+          curl --fail --silent --show-error --max-time 65 -X POST -H "Authorization: Bearer $SUBLY_TOKEN" "$SUBLY_URL"
